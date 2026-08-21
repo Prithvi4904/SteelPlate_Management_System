@@ -146,6 +146,8 @@ export function SpecialOrderPanel({ onCreated }) {
           onRefresh={fetchRecent}
           showAuth={true}
           requireMonth={true}
+          user={{ role: 'hr' }}
+          allowEdit={true}
         />
       )}
     </div>

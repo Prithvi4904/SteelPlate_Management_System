@@ -278,8 +278,8 @@ function HrDashboard({ summary, user, globalMonth, setGlobalMonth }) {
           <h3 style={{ margin: 0 }}>Operational Financial Audit</h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--bg-deep)', padding: '6px 14px', borderRadius: '20px', border: '1px solid var(--brand)' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--brand)' }}>PERIOD:</span>
-            <select 
-              value={globalMonth} 
+            <select
+              value={globalMonth}
               onChange={(e) => setGlobalMonth(e.target.value)}
               style={{ background: 'transparent', border: 'none', color: 'white', fontWeight: '700', cursor: 'pointer', outline: 'none', fontSize: '0.9rem' }}
             >
@@ -317,7 +317,7 @@ function HrDashboard({ summary, user, globalMonth, setGlobalMonth }) {
           <section className="overview-grid hr-search-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
             {summary.costsByCategory?.map(cat => (
               <article className="metric-card" key={cat.category}>
-                <p style={{ textTransform: 'capitalize' }}>{cat.category}</p>
+                <p style={{ textTransform: 'capitalize' }}>{cat.category === "Special Guest (Offline)" || cat.category === "All Company Beared Cost and Orders" ? "All Company Beared Cost & Orders" : cat.category}</p>
                 <strong>Rs. {Number(cat.companyContribution || 0).toFixed(2)}</strong>
                 <span style={{ display: 'block', marginTop: '4px' }}>Actual Cost: Rs. {Number(cat.actualCost || 0).toFixed(2)}</span>
                 <span>Meals Ordered: {cat.orders} <small style={{ color: 'var(--muted)' }}>(BF:{cat.bf} LN:{cat.ln} SN:{cat.sn})</small></span>
@@ -368,8 +368,8 @@ function HrDashboard({ summary, user, globalMonth, setGlobalMonth }) {
                           <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}> ({row.roles["visitor"]?.people || row.roles["Visitor"]?.people || 0})</span>
                         </td>
                         <td className="num" style={{ color: 'var(--success)' }}>
-                          {(row.roles["Special Guest (Offline)"]?.qty || row.roles["Special"]?.qty || 0)}
-                          <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}> ({row.roles["Special Guest (Offline)"]?.people || row.roles["Special"]?.people || 0})</span>
+                          {(row.roles["Special Guest (Offline)"]?.qty || row.roles["All Company Beared Cost and Orders"]?.qty || row.roles["Special"]?.qty || 0)}
+                          <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}> ({(row.roles["Special Guest (Offline)"]?.people || row.roles["All Company Beared Cost and Orders"]?.people || row.roles["Special"]?.people || 0)})</span>
                         </td>
                       </tr>
                     </tbody>
@@ -394,7 +394,9 @@ function VisitorPaymentsMasterPage({ orders = [] }) {
   const availableMonths = [...new Set(orders.map(o => o.billingMonth || o.date.substring(0, 7)))].sort((a, b) => b.localeCompare(a));
   const availableDates = [...new Set(orders.map(o => o.date))].sort((a, b) => b.localeCompare(a));
 
-  const filtered = orders.filter(o => {
+  const showRecords = Boolean(monthFilter || dateFilter);
+
+  const filtered = showRecords ? orders.filter(o => {
     if (o.status === "cancelled") return false;
     const rMonth = o.billingMonth || o.date.substring(0, 7);
     const rMeal = (o.mealType || "").toLowerCase();
@@ -403,7 +405,7 @@ function VisitorPaymentsMasterPage({ orders = [] }) {
     if (monthFilter && rMonth !== monthFilter) return false;
     if (mealFilter && rMeal !== mealFilter) return false;
     return true;
-  });
+  }) : [];
 
   const totalCollected = filtered.reduce((sum, o) => sum + parseFloat(o.paidAmount || o.payableAmount || 0), 0);
 
@@ -479,7 +481,15 @@ function VisitorPaymentsMasterPage({ orders = [] }) {
                 </tr>
               );
             })}
-            {filtered.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: '40px' }}>No visitor payments found for the selected filters.</td></tr>}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan="8" style={{ textAlign: 'center', padding: '40px' }}>
+                  {!showRecords
+                    ? "Please select a month or date to view visitor spot payments."
+                    : "No visitor payments found for the selected filters."}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -546,6 +556,7 @@ function EmployeeSearchPage({ user }) {
           user={user}
           showAuditLock={true}
           requireMonth={true}
+          allowEdit={true}
         />
       )}
     </section>
@@ -557,7 +568,10 @@ function ReportsPage() {
   const [toDate, setToDate] = useState("");
   const [selectedMonth, setSelectedMonth] = useState("");
   const [report, setReport] = useState(null);
+  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [scrollPos, setScrollPos] = useState(0);
   const [status, setStatus] = useState("");
+  const showToast = useToast();
 
   async function generateReport(e) {
     if (e) e.preventDefault();
@@ -571,6 +585,62 @@ function ReportsPage() {
       setStatus(error.message);
     }
   }
+
+  const handleEditOrder = async (orderId) => {
+    if (!orderId) return showToast("Cannot edit: Missing Order ID", "error");
+    const qty = window.prompt("Enter new quantity (Enter 0 to cancel):");
+    if (qty === null) return;
+    
+    if (Number(qty) === 0) {
+      // Prompt cancellation if they enter 0
+      showToast("Use the Remove button to cancel an order.", "info");
+      return;
+    }
+    
+    if (isNaN(qty) || Number(qty) < 1) return showToast("Invalid quantity", "error");
+    
+    try {
+      await api.updateOrderQuantity(orderId, qty);
+      showToast("Order quantity updated successfully", "success");
+      setSelectedRecord(null);
+      setTimeout(() => window.scrollTo(0, scrollPos), 0);
+      generateReport();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  const handleRemoveOrder = async (tokenNumber) => {
+    if (!tokenNumber) return showToast("Cannot remove: Missing Token", "error");
+    if (!window.confirm("Are you sure you want to completely cancel and remove this order?")) return;
+    
+    try {
+      await api.cancelOrder({ tokenNumber });
+      showToast("Order removed successfully", "success");
+      setSelectedRecord(null);
+      setTimeout(() => window.scrollTo(0, scrollPos), 0);
+      generateReport();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  const handleFromDateChange = (val) => {
+    setFromDate(val);
+    setReport(null);
+    if (toDate && val > toDate) {
+      setToDate(val);
+    }
+  };
+
+  const handleToDateChange = (val) => {
+    if (fromDate && val < fromDate) {
+      setToDate(fromDate);
+    } else {
+      setToDate(val);
+    }
+    setReport(null);
+  };
 
   const handleMonthlyReport = async (e) => {
     const monthVal = e.target.value;
@@ -589,6 +659,7 @@ function ReportsPage() {
 
   async function exportReport() {
     try {
+      showToast("Generating HTML Report...", "info");
       const html = await api.exportHrReport(fromDate, toDate);
       const blob = new Blob([html], { type: "text/html;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -598,8 +669,10 @@ function ReportsPage() {
       link.click();
       URL.revokeObjectURL(url);
       setStatus("Printable HR report exported successfully.");
+      showToast("Printable HR report exported successfully.", "success");
     } catch (error) {
       setStatus(error.message);
+      showToast(error.message || "Failed to export report.", "error");
     }
   }
 
@@ -623,11 +696,11 @@ function ReportsPage() {
       <form onSubmit={generateReport} className="inline-form" style={{ marginBottom: '20px' }}>
         <label>
           <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--muted)' }}>From Date</span>
-          <input type="date" value={fromDate} onChange={e => { setFromDate(e.target.value); setReport(null); }} required />
+          <input type="date" value={fromDate} onChange={e => handleFromDateChange(e.target.value)} max={toDate || undefined} required />
         </label>
         <label>
           <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--muted)' }}>To Date</span>
-          <input type="date" value={toDate} onChange={e => { setToDate(e.target.value); setReport(null); }} required />
+          <input type="date" value={toDate} onChange={e => handleToDateChange(e.target.value)} min={fromDate || undefined} required />
         </label>
         <button type="submit" className="primary-button" style={{ alignSelf: 'flex-end' }}>Generate Dashboard</button>
         <button type="button" className="ghost-button" onClick={exportReport} style={{ alignSelf: 'flex-end' }}>Download HTML Report</button>
@@ -636,7 +709,7 @@ function ReportsPage() {
       {status && <p className={status === "Generating..." ? "" : "error-text"}>{status}</p>}
 
       {report && (
-        <div style={{ marginTop: '30px' }}>
+        <div style={{ display: !selectedRecord ? 'block' : 'none', marginTop: '30px' }}>
           <div className="panel-heading" style={{ marginBottom: '15px' }}>
             <p className="eyebrow">Consolidated Summary</p>
             <h3>Financial Overview (Period Totals)</h3>
@@ -660,7 +733,7 @@ function ReportsPage() {
                   const coSharePct = ((cat.financials.totalCompanyContribution / cat.financials.totalActualCost) * 100).toFixed(1);
                   const br = cat.mealBreakdown || { breakfast: 0, lunch: 0, snacks: 0 };
                   return (
-                    <tr key={cat.category}>
+                    <tr key={cat.categoryKey || cat.label}>
                       <td style={{ fontWeight: '600' }}>{cat.label}</td>
                       <td className="num">
                         <div style={{ fontWeight: 'bold' }}>{cat.totalOrders}</div>
@@ -763,11 +836,13 @@ function ReportsPage() {
           {report.data.map(cat => {
             const br = cat.mealBreakdown || { breakfast: 0, lunch: 0, snacks: 0 };
             return (
-              <div key={cat.category} style={{ marginTop: '30px', padding: '16px', background: 'var(--surface)', borderRadius: '8px', border: '1px solid var(--border)' }}>
+              <div key={cat.categoryKey || cat.label} style={{ marginTop: '30px', padding: '16px', background: 'var(--surface)', borderRadius: '8px', border: '1px solid var(--border)' }}>
                 <h4>{cat.label} <span style={{ fontWeight: 'normal', fontSize: '0.9rem', color: 'var(--muted)' }}>({cat.totalOrders} total: BF:{br.breakfast} LN:{br.lunch} SN:{br.snacks})</span></h4>
 
-                <div style={{ display: 'flex', gap: '20px', marginBottom: '16px', fontSize: '0.9rem' }}>
+                <div style={{ display: 'flex', gap: '20px', marginBottom: '16px', fontSize: '0.9rem', flexWrap: 'wrap' }}>
                   <p><strong>Actual Cost:</strong> Rs. {Number(cat.financials.totalActualCost || 0).toFixed(2)}</p>
+                  <p><strong>Offline Cost:</strong> <span style={{color: 'var(--secondary)'}}>Rs. {Number(cat.financials.offlineCost || 0).toFixed(2)}</span></p>
+                  <p><strong>Online Cost:</strong> <span style={{color: 'var(--primary)'}}>Rs. {Number(cat.financials.onlineCost || 0).toFixed(2)}</span></p>
                   <p><strong>Company Contribution:</strong> Rs. {Number(cat.financials.totalCompanyContribution || 0).toFixed(2)}</p>
                   <p><strong>Payable (Net):</strong> Rs. {Number(cat.financials.totalPayableAmount || 0).toFixed(2)}</p>
                 </div>
@@ -780,7 +855,11 @@ function ReportsPage() {
                           <th>Employee ID</th>
                           <th>Name</th>
                           <th>Designation</th>
-                          <th>Orders</th>
+                          <th>Offline Meals</th>
+                          <th>Offline Cost</th>
+                          <th>Online Meals</th>
+                          <th>Online Cost</th>
+                          <th>Total Orders</th>
                           <th>Total Cost</th>
                           <th>Co. Contribution</th>
                           <th>Payable</th>
@@ -788,14 +867,34 @@ function ReportsPage() {
                       </thead>
                       <tbody>
                         {cat.employees.map(emp => (
-                          <tr key={emp.id}>
+                          <tr 
+                            key={emp.id}
+                            onClick={() => {
+                              setScrollPos(window.scrollY);
+                              setSelectedRecord(emp);
+                              window.scrollTo(0, 0);
+                            }}
+                            style={{ cursor: 'pointer', transition: 'background 0.2s' }}
+                            onMouseOver={e => e.currentTarget.style.background = 'rgba(56, 161, 232, 0.05)'}
+                            onMouseOut={e => e.currentTarget.style.background = 'transparent'}
+                          >
                             <td>{emp.id}</td>
                             <td>{emp.name}</td>
                             <td>{emp.designation}</td>
-                            <td>{emp.totalOrders}</td>
-                            <td>Rs. {emp.totalActualCost}</td>
-                            <td>Rs. {emp.totalCompanyContribution}</td>
-                            <td>Rs. {emp.totalPayableAmount}</td>
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                              {emp.offlineOrders || 0}
+                              <br/><small style={{ color: 'var(--muted)', fontSize: '10px' }}>(BF:{emp.offlineBreakdown?.bf || 0} LN:{emp.offlineBreakdown?.ln || 0} SN:{emp.offlineBreakdown?.sn || 0})</small>
+                            </td>
+                            <td className="num">Rs. {Number(emp.offlineCost || 0).toFixed(2)}</td>
+                            <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                              {emp.onlineOrders || 0}
+                              <br/><small style={{ color: 'var(--muted)', fontSize: '10px' }}>(BF:{emp.onlineBreakdown?.bf || 0} LN:{emp.onlineBreakdown?.ln || 0} SN:{emp.onlineBreakdown?.sn || 0})</small>
+                            </td>
+                            <td className="num">Rs. {Number(emp.onlineCost || 0).toFixed(2)}</td>
+                            <td className="num" style={{ fontWeight: 'bold' }}>{emp.totalOrders || 0}</td>
+                            <td className="num">Rs. {Number(emp.totalActualCost || 0).toFixed(2)}</td>
+                            <td className="num">Rs. {Number(emp.totalCompanyContribution || 0).toFixed(2)}</td>
+                            <td className="num" style={{ color: 'var(--brand)', fontWeight: 'bold' }}>Rs. {Number(emp.totalPayableAmount || 0).toFixed(2)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -850,6 +949,94 @@ function ReportsPage() {
             <p style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '5px' }}>
               Generated on {new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' })}
             </p>
+          </div>
+        </div>
+      )}
+
+      {selectedRecord && (
+        <div style={{ marginTop: '30px', animation: 'fadeIn 0.2s ease-in-out' }}>
+          <button className="primary-button" onClick={() => {
+            setSelectedRecord(null);
+            setTimeout(() => window.scrollTo(0, scrollPos), 0);
+          }} style={{ marginBottom: '20px', padding: '10px 20px', fontSize: '1rem', display: 'inline-flex', alignItems: 'center', gap: '8px', boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)' }}>
+            <span style={{ fontSize: '1.2rem' }}>←</span> Back to Main Report
+          </button>
+          <div style={{ background: 'var(--surface)', padding: '30px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+            <p className="eyebrow">Drill-Down Details</p>
+            <h2 style={{ margin: '5px 0' }}>{selectedRecord.name} <span style={{ fontSize: '1rem', color: 'var(--muted)', fontWeight: 'normal' }}>[{selectedRecord.id}]</span></h2>
+            <p style={{ margin: '0 0 20px 0', color: 'var(--brand)', fontWeight: '500', fontSize: '0.9rem' }}>{selectedRecord.designation}</p>
+            
+            <div className="overview-grid hr-search-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginBottom: '20px' }}>
+              <article className="metric-card">
+                <p>Gross Cost</p>
+                <strong>Rs. {Number(selectedRecord.totalActualCost).toFixed(2)}</strong>
+              </article>
+              <article className="metric-card">
+                <p>Offline Cost</p>
+                <strong style={{ color: 'var(--secondary)' }}>Rs. {Number(selectedRecord.offlineCost).toFixed(2)}</strong>
+              </article>
+              <article className="metric-card">
+                <p>Online Cost</p>
+                <strong style={{ color: 'var(--primary)' }}>Rs. {Number(selectedRecord.onlineCost).toFixed(2)}</strong>
+              </article>
+              <article className="metric-card">
+                <p>Co. Subsidy</p>
+                <strong style={{ color: '#8b5cf6' }}>Rs. {Number(selectedRecord.totalCompanyContribution).toFixed(2)}</strong>
+              </article>
+              <article className="metric-card">
+                <p>Payable</p>
+                <strong>Rs. {Number(selectedRecord.totalPayableAmount).toFixed(2)}</strong>
+              </article>
+            </div>
+
+            <h4 style={{ margin: '0 0 15px 0' }}>Detailed Order Log</h4>
+            <div className="table-shell">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Meal</th>
+                    <th className="num">Qty</th>
+                    <th>Source</th>
+                    <th className="num">Gross Cost</th>
+                    <th className="num">Co. Subsidy</th>
+                    <th className="num">Payable</th>
+                    <th>Token Number</th>
+                    <th>Notes</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(selectedRecord.orders || []).map((ord, idx) => (
+                    <tr key={idx}>
+                      <td>{ord.date}</td>
+                      <td>{ord.mealLabel}</td>
+                      <td className="num">{ord.quantity}</td>
+                      <td style={{ textTransform: 'capitalize', color: ord.source === 'EXCEL' ? 'var(--secondary)' : 'var(--primary)', fontWeight: 'bold' }}>{ord.source === 'EXCEL' ? 'Offline' : 'Online'}</td>
+                      <td className="num">Rs. {Number(ord.originalPrice).toFixed(2)}</td>
+                      <td className="num">Rs. {Number(ord.companyContribution).toFixed(2)}</td>
+                      <td className="num" style={{ color: 'var(--brand)', fontWeight: 'bold' }}>Rs. {Number(ord.payableAmount).toFixed(2)}</td>
+                      <td className="mono" style={{ fontSize: '0.8rem' }}>{ord.tokenNumber}</td>
+                      <td style={{ fontSize: '0.8rem', color: 'var(--muted)', maxWidth: '200px' }}>{ord.reason || '-'}</td>
+                      <td>
+                        {ord.status !== 'cancelled' && (
+                          <div style={{ display: 'flex', gap: '5px' }}>
+                            <button onClick={() => handleEditOrder(ord.id)} style={{ background: 'var(--surface-soft)', border: '1px solid var(--border)', cursor: 'pointer', padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', color: 'var(--text)' }}>Edit Qty</button>
+                            <button onClick={() => handleRemoveOrder(ord.tokenNumber)} style={{ background: 'rgba(231, 76, 60, 0.1)', border: '1px solid rgba(231, 76, 60, 0.3)', cursor: 'pointer', padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', color: '#e74c3c' }}>Remove</button>
+                          </div>
+                        )}
+                        {ord.status === 'cancelled' && <span style={{ color: '#e74c3c', fontWeight: 'bold', fontSize: '0.75rem' }}>Cancelled</span>}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!selectedRecord.orders || selectedRecord.orders.length === 0) && (
+                    <tr>
+                      <td colSpan="10" style={{ textAlign: 'center', padding: '30px', color: 'var(--muted)' }}>No detailed individual orders found for this record.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -929,72 +1116,79 @@ function FeedbackReportsPage() {
         )}
       </div>
 
-      {loading ? <p>Loading feedback...</p> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
-          {filtered.map(review => (
-            <div key={review.id} style={{ padding: '20px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <div>
-                  <h4 style={{ margin: 0 }}>{review.reviewer?.name || "Unknown User"}</h4>
-                  <small style={{ color: 'var(--muted)' }}>ID: {review.reviewer?.employeeId || review.createdBy}</small>
-                </div>
-                <div style={{ color: '#ffc107', fontWeight: 'bold', fontSize: '1.1rem' }}>
-                  {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
-                </div>
-              </div>
-              <p style={{ margin: '0 0 12px 0', fontSize: '0.95rem', fontStyle: 'italic' }}>"{review.comment}"</p>
-
-              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
-                {review.hrResponse ? (
-                  <div style={{ background: 'rgba(56, 161, 232, 0.05)', padding: '10px', borderRadius: '6px', borderLeft: '3px solid var(--brand)' }}>
-                    <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--brand)', fontWeight: 'bold', textTransform: 'uppercase' }}>HR Response</p>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem' }}>{review.hrResponse}</p>
-                    {review.hrRespondedAt && <p style={{ margin: '4px 0 0 0', fontSize: '0.65rem', color: 'var(--muted)', textAlign: 'right' }}>Sent: {new Date(review.hrRespondedAt).toLocaleDateString()}</p>}
+      {loading ? <p>Loading feedback...</p> :
+        (!monthFilter && !dateFilter) ? (
+          <div style={{ textAlign: 'center', padding: '40px', background: 'var(--surface)', borderRadius: '12px', border: '1px dashed var(--border)', color: 'var(--muted)' }}>
+            <p>Please select a Month or Date filter to view feedback reports.</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
+            {filtered.length === 0 ? (
+              <p style={{ gridColumn: '1 / -1', textAlign: 'center', color: 'var(--muted)' }}>No feedback found for the selected filters.</p>
+            ) : filtered.map(review => (
+              <div key={review.id} style={{ padding: '20px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <div>
+                    <h4 style={{ margin: 0 }}>{review.reviewer?.name || "Unknown User"}</h4>
+                    <small style={{ color: 'var(--muted)' }}>ID: {review.reviewer?.employeeId || review.createdBy}</small>
                   </div>
-                ) : (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <input
-                      type="text"
-                      placeholder="Type response..."
-                      id={`res-${review.id}`}
-                      style={{ flex: 1, padding: '6px 10px', fontSize: '0.85rem', background: 'var(--bg-deep)', border: '1px solid var(--line)', borderRadius: '4px', color: 'white' }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          const val = e.target.value;
+                  <div style={{ color: '#ffc107', fontWeight: 'bold', fontSize: '1.1rem' }}>
+                    {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
+                  </div>
+                </div>
+                <p style={{ margin: '0 0 12px 0', fontSize: '0.95rem', fontStyle: 'italic' }}>"{review.comment}"</p>
+
+                <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
+                  {review.hrResponse ? (
+                    <div style={{ background: 'rgba(56, 161, 232, 0.05)', padding: '10px', borderRadius: '6px', borderLeft: '3px solid var(--brand)' }}>
+                      <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--brand)', fontWeight: 'bold', textTransform: 'uppercase' }}>HR Response</p>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem' }}>{review.hrResponse}</p>
+                      {review.hrRespondedAt && <p style={{ margin: '4px 0 0 0', fontSize: '0.65rem', color: 'var(--muted)', textAlign: 'right' }}>Sent: {new Date(review.hrRespondedAt).toLocaleDateString()}</p>}
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        type="text"
+                        placeholder="Type response..."
+                        id={`res-${review.id}`}
+                        style={{ flex: 1, padding: '6px 10px', fontSize: '0.85rem', background: 'var(--bg-deep)', border: '1px solid var(--line)', borderRadius: '4px', color: 'white' }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            const val = e.target.value;
+                            if (!val) return;
+                            api.respondToReview(review.id, { response: val }).then(() => {
+                              e.target.value = "";
+                              api.getReviews().then(setReviews);
+                            });
+                          }
+                        }}
+                      />
+                      <button
+                        onClick={() => {
+                          const input = document.getElementById(`res-${review.id}`);
+                          const val = input.value;
                           if (!val) return;
                           api.respondToReview(review.id, { response: val }).then(() => {
-                            e.target.value = "";
+                            input.value = "";
                             api.getReviews().then(setReviews);
                           });
-                        }
-                      }}
-                    />
-                    <button
-                      onClick={() => {
-                        const input = document.getElementById(`res-${review.id}`);
-                        const val = input.value;
-                        if (!val) return;
-                        api.respondToReview(review.id, { response: val }).then(() => {
-                          input.value = "";
-                          api.getReviews().then(setReviews);
-                        });
-                      }}
-                      style={{ padding: '6px 12px', fontSize: '0.8rem', background: 'var(--brand)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                    >
-                      Send
-                    </button>
-                  </div>
-                )}
-              </div>
+                        }}
+                        style={{ padding: '6px 12px', fontSize: '0.8rem', background: 'var(--brand)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                      >
+                        Send
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-              <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '12px' }}>
-                <strong>{review.order?.mealLabel || "Unknown Meal"}</strong> • Submitted: {new Date(review.createdAt).toLocaleDateString()}
+                <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '12px' }}>
+                  <strong>{review.order?.mealLabel || "Unknown Meal"}</strong> • Submitted: {new Date(review.createdAt).toLocaleDateString()}
+                </div>
               </div>
-            </div>
-          ))}
-          {filtered.length === 0 && <p style={{ gridColumn: '1/-1', textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>No feedback found for the selected period.</p>}
-        </div>
-      )}
+            ))}
+            {filtered.length === 0 && <p style={{ gridColumn: '1/-1', textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>No feedback found for the selected period.</p>}
+          </div>
+        )}
     </section>
   );
 }
@@ -1004,7 +1198,7 @@ function FeedbackReportsPage() {
 function UserManagementPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState("");
   const showToast = useToast();
   const [formData, setFormData] = useState({
     name: "",
@@ -1046,6 +1240,7 @@ function UserManagementPage() {
   }, [users]);
 
   const filteredUsers = React.useMemo(() => {
+    if (!selectedCategory) return [];
     if (selectedCategory === "All") return users.filter(u => !u.deletedAt);
     if (selectedCategory === "Deactivated") return users.filter(u => u.deletedAt);
     if (selectedCategory === "Visitor") return users.filter(u => u.role === 'visitor' && !u.deletedAt);
@@ -1238,7 +1433,13 @@ function UserManagementPage() {
                       </td>
                     </tr>
                   ))}
-                  {users.length === 0 && <tr><td colSpan="4" style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>No records found.</td></tr>}
+                  {filteredUsers.length === 0 && (
+                    <tr>
+                      <td colSpan="4" style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
+                        {!selectedCategory ? "Please select a category above to view identities." : "No identities found in this category."}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1326,7 +1527,7 @@ export function HrPortal({ user, orders, workingDates, dashboard, onRefresh, onL
         </select>
         <div className="hp-user-strip">
           <div className="mode-toggle-group" style={{ display: 'flex', background: 'var(--bg-deep)', borderRadius: '20px', padding: '2px', border: '1px solid var(--line)', marginRight: '20px' }}>
-            <button 
+            <button
               onClick={() => { setPortalMode('self'); localStorage.setItem("hr_portal_mode", "self"); }}
               style={{
                 padding: '6px 14px',
@@ -1340,7 +1541,7 @@ export function HrPortal({ user, orders, workingDates, dashboard, onRefresh, onL
                 transition: 'all 0.2s ease'
               }}
             >SELF</button>
-            <button 
+            <button
               onClick={() => { setPortalMode('admin'); localStorage.setItem("hr_portal_mode", "admin"); }}
               style={{
                 padding: '6px 14px',
@@ -1364,13 +1565,13 @@ export function HrPortal({ user, orders, workingDates, dashboard, onRefresh, onL
 
       <main className="hp-page-area">
         {portalMode === 'self' ? (
-          <EmployeePortal 
-            user={user} 
-            orders={orders} 
-            workingDates={workingDates} 
-            dashboard={dashboard} 
-            onRefresh={onRefresh} 
-            onLogout={onLogout} 
+          <EmployeePortal
+            user={user}
+            orders={orders}
+            workingDates={workingDates}
+            dashboard={dashboard}
+            onRefresh={onRefresh}
+            onLogout={onLogout}
             portalMode={portalMode}
             setPortalMode={setPortalMode}
           />

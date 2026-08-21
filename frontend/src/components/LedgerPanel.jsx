@@ -5,12 +5,13 @@ function currency(amount) {
   return `Rs. ${Number(amount || 0).toFixed(2)}`;
 }
 
-export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = null, user = null, showAuditLock = false, requireMonth = false, showAuth = false }) {
+export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = null, user = null, showAuditLock = false, requireMonth = false, showAuth = false, allowEdit = false }) {
   const [selectedYear, setSelectedYear] = useState("");
   const [selectedMonth, setSelectedMonth] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editQty, setEditQty] = useState("");
+  const [filterMode, setFilterMode] = useState("all");
 
   const handleCancel = async (tokenNumber) => {
     if (!window.confirm(`Are you sure you want to cancel order ${tokenNumber}?`)) return;
@@ -65,7 +66,7 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
     return [...new Set(result.map((o) => o.date))].sort((a, b) => b.localeCompare(a));
   }, [orders, selectedMonth, selectedYear, requireMonth]);
 
-  const filteredOrders = useMemo(() => {
+  const baseOrders = useMemo(() => {
     if (requireMonth && !selectedMonth && !selectedYear) return [];
     let result = orders;
     if (selectedMonth) {
@@ -79,23 +80,56 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
     return result;
   }, [orders, selectedMonth, selectedYear, selectedDate, requireMonth]);
 
+  const filteredOrders = useMemo(() => {
+    if (filterMode === 'offline') return baseOrders.filter(o => o.source === 'EXCEL');
+    if (filterMode === 'online') return baseOrders.filter(o => o.source !== 'EXCEL');
+    return baseOrders;
+  }, [baseOrders, filterMode]);
+
   const breakdown = useMemo(() => {
-    const counts = { breakfast: 0, lunch: 0, snacks: 0, cancelled: 0, not_taken: 0 };
+    const counts = { breakfast: 0, lunch: 0, snacks: 0, cancelled: 0, not_taken: 0, total_meals: 0 };
     filteredOrders.forEach(o => {
+      const qty = o.quantity || 1;
       if (o.status === 'cancelled') {
-        counts.cancelled++;
-      } else if (o.status === 'not_taken') {
-        counts.not_taken++;
-        // Also count towards meal type because it was prepared
-        counts[o.mealType] = (counts[o.mealType] || 0) + (o.quantity || 1);
+        counts.cancelled += qty;
       } else {
-        counts[o.mealType] = (counts[o.mealType] || 0) + (o.quantity || 1);
+        if (o.status === 'not_taken') {
+          counts.not_taken += qty;
+        }
+        counts[o.mealType] = (counts[o.mealType] || 0) + qty;
+        counts.total_meals += qty;
       }
     });
     return counts;
   }, [filteredOrders]);
 
-  const selectedMonthSummary = monthlySummary.find((month) => month.month === selectedMonth) || null;
+  const dynamicSummary = useMemo(() => {
+    if (filteredOrders.length === 0) return null;
+    let originalCost = 0, companyContribution = 0, payableAmount = 0, pendingAmount = 0;
+    let futureCost = 0, futureCount = 0;
+    let futureBreakdown = {};
+    const today = new Date().toISOString().split('T')[0];
+
+    filteredOrders.forEach(o => {
+      if (o.status !== 'cancelled') {
+        originalCost += parseFloat(o.originalPrice || o.totalAmount || 0);
+        companyContribution += parseFloat(o.companyContribution || 0);
+        const payable = parseFloat(o.payableAmount !== undefined && o.payableAmount !== null ? o.payableAmount : (o.totalAmount || 0));
+        payableAmount += payable;
+        pendingAmount += parseFloat(o.pendingAmount || 0);
+
+        if (o.date > today) {
+          futureCost += payable;
+          const qty = parseInt(o.quantity || 1, 10);
+          futureCount += qty;
+          
+          const type = o.mealType || (o.mealLabel ? o.mealLabel.toLowerCase() : 'unknown');
+          futureBreakdown[type] = (futureBreakdown[type] || 0) + qty;
+        }
+      }
+    });
+    return { originalCost, companyContribution, payableAmount, pendingAmount, futureCost, futureCount, futureBreakdown };
+  }, [filteredOrders]);
 
   return (
     <section className="panel">
@@ -149,27 +183,49 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
         </div>
       </div>
 
-      {selectedMonthSummary && (
+      {baseOrders.length > 0 && (
+        <div style={{ display: 'flex', gap: '10px', marginBottom: '20px', padding: '0 2px' }}>
+          <button style={{ padding: '6px 16px', borderRadius: '20px', border: filterMode === 'all' ? 'none' : '1px solid var(--border)', background: filterMode === 'all' ? 'var(--brand)' : 'transparent', color: filterMode === 'all' ? '#fff' : 'var(--text)', cursor: 'pointer', fontWeight: 'bold' }} onClick={() => setFilterMode('all')}>All Orders</button>
+          <button style={{ padding: '6px 16px', borderRadius: '20px', border: filterMode === 'offline' ? 'none' : '1px solid var(--border)', background: filterMode === 'offline' ? 'var(--secondary)' : 'transparent', color: filterMode === 'offline' ? '#fff' : 'var(--text)', cursor: 'pointer', fontWeight: 'bold' }} onClick={() => setFilterMode('offline')}>Offline (HR Upload)</button>
+          <button style={{ padding: '6px 16px', borderRadius: '20px', border: filterMode === 'online' ? 'none' : '1px solid var(--border)', background: filterMode === 'online' ? 'var(--primary)' : 'transparent', color: filterMode === 'online' ? '#fff' : 'var(--text)', cursor: 'pointer', fontWeight: 'bold' }} onClick={() => setFilterMode('online')}>Online (App/Self)</button>
+        </div>
+      )}
+
+      {dynamicSummary && (
         <div className="overview-grid hr-search-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginBottom: '30px' }}>
           <article className="metric-card">
-            <p>Month Total (Original)</p>
-            <strong>{currency(selectedMonthSummary.originalCost !== undefined && selectedMonthSummary.originalCost !== null ? selectedMonthSummary.originalCost : (selectedMonthSummary.amount || 0))}</strong>
-            <span>{selectedMonthSummary.month}</span>
+            <p>Filtered Total (Original)</p>
+            <strong>{currency(dynamicSummary.originalCost)}</strong>
+            <span>Based on filters</span>
           </article>
           <article className="metric-card">
             <p>Company Contribution</p>
-            <strong>{currency(selectedMonthSummary.companyContribution || 0)}</strong>
+            <strong>{currency(dynamicSummary.companyContribution)}</strong>
             <span>Subsidy applied</span>
           </article>
           <article className="metric-card">
             <p>Final Payable</p>
-            <strong>{currency(selectedMonthSummary.payableAmount !== undefined && selectedMonthSummary.payableAmount !== null ? selectedMonthSummary.payableAmount : (selectedMonthSummary.amount || 0))}</strong>
+            <strong>{currency(dynamicSummary.payableAmount)}</strong>
             <span>Employee/Visitor share</span>
           </article>
           <article className="metric-card">
             <p>Pending Dues</p>
-            <strong>{currency(selectedMonthSummary.pendingAmount || 0)}</strong>
+            <strong>{currency(dynamicSummary.pendingAmount)}</strong>
             <span>Yet to be paid</span>
+          </article>
+          <article className="metric-card">
+            <p>Future Orders</p>
+            <strong>{currency(dynamicSummary.futureCost)}</strong>
+            <span style={{ fontSize: '0.8rem', lineHeight: '1.4' }}>
+              {dynamicSummary.futureCount} meals upcoming
+              {Object.keys(dynamicSummary.futureBreakdown || {}).length > 0 && (
+                <div style={{ marginTop: '4px', opacity: 0.9, fontWeight: '500' }}>
+                  ({Object.entries(dynamicSummary.futureBreakdown)
+                    .map(([type, count]) => `${count} ${type}`)
+                    .join(', ')})
+                </div>
+              )}
+            </span>
           </article>
         </div>
       )}
@@ -178,7 +234,7 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
         <div style={{ marginBottom: '25px', display: 'flex', gap: '12px', alignItems: 'center', background: 'rgba(56, 161, 232, 0.05)', padding: '12px 20px', borderRadius: '8px', border: '1px solid rgba(56, 161, 232, 0.1)' }}>
           <span style={{ fontSize: '0.75rem', color: 'var(--muted)', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Consumption Breakdown:</span>
           {Object.entries(breakdown).map(([type, count]) => {
-            if (count === 0) return null;
+            if (count === 0 || type === 'total_meals') return null;
             const isCancelled = type === 'cancelled';
             const isNotTaken = type === 'not_taken';
             const label = isNotTaken ? "Wasted (Not Taken)" : type;
@@ -200,7 +256,7 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
             );
           })}
           <span style={{ marginLeft: 'auto', fontSize: '0.8rem', color: 'var(--muted)' }}>
-            Showing {filteredOrders.length} total records
+            Showing {filteredOrders.length} records ({breakdown.total_meals} meals)
           </span>
         </div>
       )}
@@ -209,24 +265,18 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
         <table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Time</th>
-              <th>Meal</th>
-              <th>Qty</th>
-              <th>Original Cost</th>
-              <th>Co. Contribution</th>
-              <th>Payable</th>
-              {showAuth && <th>Approved By</th>}
-              <th>Token</th>
-              <th>Status</th>
-              <th>Payment</th>
+              <th>Date & Time</th>
+              <th>Meal & Token</th>
+              <th>Financials</th>
+              <th>Origin Details</th>
+              <th>Status & Payment</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {filteredOrders.length === 0 && (
               <tr>
-                <td colSpan={showAuth ? 12 : 11} style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
+                <td colSpan="6" style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
                   {requireMonth && !selectedMonth && !selectedYear
                     ? "Please select a year or a month to view your expense ledger and financial breakdown."
                     : (orders.length === 0 
@@ -259,57 +309,77 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
                   }}
                   className="ledger-row"
                   onClick={() => {
-                    if (onRefresh && !isCancelled && !isEditing && user?.role === 'hr' && !isAuditLocked) {
+                    if (onRefresh && !isCancelled && !isEditing && user?.role === 'hr' && allowEdit && !isAuditLocked) {
                       setEditingId(order.id);
                       setEditQty(order.quantity || 1);
                     }
                   }}
                 >
-                  <td style={{ minWidth: '90px' }}>{order.date}</td>
-                  <td style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                      {order.createdAt ? new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : 'N/A'}
-                    </td>
-                  <td>{order.mealLabel}</td>
-                  <td style={{ minWidth: '80px' }}>
-                    {isEditing ? (
-                      <div style={{ display: 'flex', gap: '4px' }} onClick={e => e.stopPropagation()}>
-                        <input
-                          type="number"
-                          value={editQty}
-                          onChange={e => setEditQty(e.target.value)}
-                          style={{ width: '40px', padding: '2px', border: '1px solid var(--brand)', borderRadius: '2px' }}
-                          autoFocus
-                        />
-                        <button onClick={() => handleUpdateQty(order.id)} style={{ padding: '2px 4px', fontSize: '0.7rem', background: 'var(--brand)', color: 'white', border: 'none', borderRadius: '2px' }}>✓</button>
-                        <button onClick={() => setEditingId(null)} style={{ padding: '2px 4px', fontSize: '0.7rem', background: '#ccc', color: '#333', border: 'none', borderRadius: '2px' }}>✕</button>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontWeight: 'bold', color: 'var(--brand)' }}>{order.quantity || 1}</span>
-                        {onRefresh && !isCancelled && user?.role === 'hr' && !isAuditLocked && (
-                          <span style={{ fontSize: '0.7rem', color: 'var(--muted)', opacity: 0.5 }}>✎</span>
-                        )}
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <div style={{ fontWeight: 'bold' }}>{order.date}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                      Placed: {order.createdAt 
+                        ? (user?.role === 'visitor' 
+                            ? new Date(order.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) 
+                            : new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })) 
+                        : 'N/A'}
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontWeight: 'bold' }}>{order.mealLabel}</span>
+                      {isEditing ? (
+                        <div style={{ display: 'flex', gap: '4px' }} onClick={e => e.stopPropagation()}>
+                          <input
+                            type="number"
+                            value={editQty}
+                            onChange={e => setEditQty(e.target.value)}
+                            style={{ width: '40px', padding: '2px', border: '1px solid var(--brand)', borderRadius: '2px' }}
+                            autoFocus
+                          />
+                          <button onClick={() => handleUpdateQty(order.id)} style={{ padding: '2px 4px', fontSize: '0.7rem', background: 'var(--brand)', color: 'white', border: 'none', borderRadius: '2px' }}>✓</button>
+                          <button onClick={() => setEditingId(null)} style={{ padding: '2px 4px', fontSize: '0.7rem', background: '#ccc', color: '#333', border: 'none', borderRadius: '2px' }}>✕</button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontWeight: 'bold', color: 'var(--brand)', fontSize: '0.9rem' }}>x{order.quantity || 1}</span>
+                          {onRefresh && !isCancelled && user?.role === 'hr' && allowEdit && !isAuditLocked && (
+                            <span style={{ fontSize: '0.7rem', color: 'var(--muted)', opacity: 0.5 }}>✎</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--muted)', marginTop: '2px' }}>{order.tokenNumber}</div>
+                  </td>
+                  <td style={{ fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+                    <div style={{ color: 'var(--muted)' }}>Gross: {currency(order.originalPrice || order.totalAmount)}</div>
+                    <div style={{ color: 'var(--brand)' }}>Sub: {currency(order.companyContribution || 0)}</div>
+                    <div style={{ fontWeight: 'bold', color: 'var(--text)' }}>Pay: {currency(order.payableAmount || order.totalAmount)}</div>
+                  </td>
+                  <td style={{ fontSize: '0.8rem', maxWidth: '250px' }}>
+                    <div style={{ fontWeight: 'bold', color: order.source === 'EXCEL' ? 'var(--secondary)' : 'var(--text)', textTransform: 'capitalize' }}>
+                      {order.source === 'EXCEL' ? 'Offline (HR)' : 'Online'}
+                    </div>
+                    <div style={{ color: 'var(--muted)', lineHeight: '1.3', marginTop: '2px', wordBreak: 'break-word' }}>
+                      {order.reason ? order.reason : (order.source === 'EXCEL' ? '-' : 'Self')}
+                    </div>
+                    {showAuth && (
+                      <div style={{ color: 'var(--brand)', fontWeight: '500', marginTop: '4px' }}>
+                        {order.reason ? (order.reason.includes("|") ? order.reason.split("|")[1]?.trim() : order.reason) : "System Verified"}
                       </div>
                     )}
                   </td>
-                  <td>{currency(order.originalPrice || order.totalAmount)}</td>
-                  <td>{currency(order.companyContribution || 0)}</td>
-                  <td>{currency(order.payableAmount || order.totalAmount)}</td>
-                  {showAuth && (
-                    <td style={{ fontSize: '0.8rem', color: 'var(--brand)', fontWeight: '500' }}>
-                      {order.reason ? (order.reason.includes("|") ? order.reason.split("|")[1]?.trim() : order.reason) : "System Verified"}
-                    </td>
-                  )}
-                  <td style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>{order.tokenNumber}</td>
                   <td>
-                    <span className={`status-badge ${order.status}`}>
+                    <span className={`status-badge ${order.status}`} style={{ display: 'inline-block', marginBottom: '4px' }}>
                       {order.status}
                     </span>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--muted)', textTransform: 'capitalize' }}>
+                      {order.paymentStatus === 'pending_excel' ? 'Pending (Excel)' : (order.paymentStatus || "paid")}
+                    </div>
                     {showAuditLock && isAuditLocked && !isCancelled && (
-                      <span style={{ display: 'block', fontSize: '0.65rem', color: 'var(--muted)', marginTop: '4px', fontStyle: 'italic' }}>🔒 Locked (48h+)</span>
+                      <div style={{ fontSize: '0.65rem', color: 'var(--muted)', fontStyle: 'italic', marginTop: '2px' }}>🔒 Locked (48h+)</div>
                     )}
                   </td>
-                  <td>{order.paymentStatus === 'pending_excel' ? 'Pending (Excel)' : (order.paymentStatus || "paid")}</td>
                   <td>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       {isConfirmed && isFutureOrToday && onRefresh && (
@@ -320,7 +390,7 @@ export function LedgerPanel({ title, orders, monthlySummary = [], onRefresh = nu
                           Cancel
                         </button>
                       )}
-                      {!isCancelled && onRefresh && user?.role === 'hr' && !isAuditLocked && (
+                      {!isCancelled && onRefresh && user?.role === 'hr' && allowEdit && !isAuditLocked && (
                         <button 
                           onClick={(e) => { e.stopPropagation(); setEditingId(order.id); setEditQty(order.quantity || 1); }}
                           style={{ padding: '4px 8px', fontSize: '0.8rem', background: 'var(--brand)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}

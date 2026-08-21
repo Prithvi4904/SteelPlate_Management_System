@@ -63,3 +63,4 @@ The system is built using **React 18** and **Vite**. Key libraries include:
 ## 4. Maintenance Notes
 *   **Adding a New Page**: Create the `.jsx` file in `/pages`, define the route in `App.jsx`, and add it to the `navItems` array in the respective Portal file.
 *   **Updating Themes**: All colors and shadows are controlled via `:root` variables in `main.css`. Change these to update the entire brand appearance instantly.
+

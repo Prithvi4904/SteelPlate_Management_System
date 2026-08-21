@@ -4,13 +4,14 @@ import { api } from "../config/api";
 import { extractTokenFromQr } from "../utils/qr";
 import { useToast } from "./Toast";
 
-export function ServeScannerPanel({ title, description, onServed }) {
+export function ServeScannerPanel({ title, description, onServed, requireLocationScan = false }) {
   const showToast = useToast();
   const [result, setResult] = useState("");
   const [manualToken, setManualToken] = useState("");
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [showScanner, setShowScanner] = useState(false);
+  const [showScanner, setShowScanner] = useState(requireLocationScan);
+  const [canteenVerified, setCanteenVerified] = useState(!requireLocationScan);
 
   const processToken = async (token) => {
     if (!token) {
@@ -45,6 +46,15 @@ export function ServeScannerPanel({ title, description, onServed }) {
 
   const handleDetected = useCallback(async (rawValue) => {
     if (loading) return;
+
+    if (requireLocationScan && !canteenVerified) {
+      setCanteenVerified(true);
+      setShowScanner(false);
+      setResult("Location verified! You can now enter your token.");
+      setError(false);
+      return;
+    }
+
     const { token } = extractTokenFromQr(rawValue);
     if (!token) {
       setResult("Could not find a valid token in the scanned QR.");
@@ -53,7 +63,7 @@ export function ServeScannerPanel({ title, description, onServed }) {
     }
     await processToken(token);
     setShowScanner(false); // Close scanner on success
-  }, [onServed, loading]);
+  }, [onServed, loading, requireLocationScan, canteenVerified]);
 
   const handleManualSubmit = (e) => {
     e.preventDefault();
@@ -74,16 +84,18 @@ export function ServeScannerPanel({ title, description, onServed }) {
       }}>
         <h2 style={{ marginBottom: '10px' }}>{title || "Serve Meal"}</h2>
         <p style={{ marginBottom: '25px', color: 'var(--muted)', fontSize: '0.95rem' }}>
-          Enter the employee's token number to mark as served:
+          {!canteenVerified 
+            ? "Please scan the canteen QR code to verify your location."
+            : "Enter the token number to mark as served:"}
         </p>
         
         <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '12px' }}>
           <input 
             type="text" 
-            placeholder="Enter Token ID" 
+            placeholder={!canteenVerified ? "Scan location QR to unlock..." : "Enter Token ID"} 
             value={manualToken}
             onChange={(e) => setManualToken(e.target.value)}
-            disabled={loading}
+            disabled={loading || !canteenVerified}
             style={{ 
               flex: 1, 
               padding: '14px 20px', 

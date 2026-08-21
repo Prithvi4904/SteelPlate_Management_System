@@ -17,11 +17,10 @@ function buildAuthResponse(user) {
   };
 }
 
-export async function registerEmployee({ employeeId, department, phone }) {
+export async function registerEmployee({ employeeId, department }) {
   const user = await User.findOne({
     where: {
       employeeId,
-      phone,
       role: { [Op.in]: ["employee", "hr"] }
     },
     raw: true
@@ -29,16 +28,16 @@ export async function registerEmployee({ employeeId, department, phone }) {
 
   if (!user) {
     throw new AppError(
-      "Employee verification failed. Please check employee ID, department, and phone number.",
+      "Employee verification failed. Please check your Employee ID and Department.",
       401
     );
   }
 
-  // Case-insensitive department check (MySQL is case-insensitive by default, but we double-check)
+  // Case-insensitive department check
   if (user.department && department &&
       user.department.toLowerCase() !== department.toLowerCase()) {
     throw new AppError(
-      "Employee verification failed. Please check employee ID, department, and phone number.",
+      "Employee verification failed. Please check your Employee ID and Department.",
       401
     );
   }

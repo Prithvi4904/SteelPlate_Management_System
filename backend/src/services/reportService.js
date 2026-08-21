@@ -10,12 +10,19 @@ export async function generateReport({ fromDate, toDate }) {
     }
   });
 
+  const createCat = (label) => ({
+    label,
+    financials: { totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0, offlineCost: 0, onlineCost: 0 },
+    totalOrders: 0, offlineOrders: 0, onlineOrders: 0,
+    employees: {},
+    mealBreakdown: { breakfast: 0, lunch: 0, snacks: 0 }
+  });
+
   const report = {
-    "Employee Orders": { label: "Standard Employee Orders", financials: { totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0 }, employees: {}, mealBreakdown: { breakfast: 0, lunch: 0, snacks: 0 } },
-    "Visitor Orders": { label: "Visitor Orders", financials: { totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0 }, entries: [], mealBreakdown: { breakfast: 0, lunch: 0, snacks: 0 } },
-    "Offline Recovery (Employees)": { label: "Offline Recovery (Employees)", financials: { totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0 }, employees: {}, mealBreakdown: { breakfast: 0, lunch: 0, snacks: 0 } },
-    "Special Orders (HR Approved)": { label: "Special Orders (HR Approved)", financials: { totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0 }, entries: [], mealBreakdown: { breakfast: 0, lunch: 0, snacks: 0 } },
-    "Bulk Event Orders": { label: "Bulk Event Orders (HR)", financials: { totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0 }, entries: [], mealBreakdown: { breakfast: 0, lunch: 0, snacks: 0 } }
+    "Employee Orders": createCat("Standard Employee Orders"),
+    "Visitor Orders": createCat("Visitor Orders"),
+    "Special Orders (HR Approved)": createCat("Special Orders (HR Approved)"),
+    "Bulk Event Orders": createCat("Bulk Event Orders (HR)")
   };
 
   const wastageStats = {
@@ -61,10 +68,8 @@ export async function generateReport({ fromDate, toDate }) {
     // Categorization logic
     if (order.source === "bulk") {
       category = "Bulk Event Orders";
-    } else if (order.source === "HR_SPECIAL" || (order.source === "EXCEL" && order.requesterCategory === "Special Guest (Offline)")) {
+    } else if (order.source === "HR_SPECIAL" || (order.source === "EXCEL" && (order.requesterCategory === "Special Guest (Offline)" || order.requesterCategory === "All Company Beared Cost and Orders"))) {
       category = "Special Orders (HR Approved)";
-    } else if (order.source === "EXCEL") {
-      category = "Offline Recovery (Employees)";
     } else if (order.userRole === "visitor") {
       category = "Visitor Orders";
     }
@@ -79,52 +84,73 @@ export async function generateReport({ fromDate, toDate }) {
     catData.financials.totalPayableAmount = (catData.financials.totalPayableAmount || 0) + pay;
     catData.totalOrders = (catData.totalOrders || 0) + (order.quantity || 1);
 
+    if (order.source === "EXCEL") {
+      catData.offlineOrders += (order.quantity || 1);
+      catData.financials.offlineCost += orig;
+    } else {
+      catData.onlineOrders += (order.quantity || 1);
+      catData.financials.onlineCost += orig;
+    }
+
     if (order.mealType === "breakfast") catData.mealBreakdown.breakfast += (order.quantity || 1);
     else if (order.mealType === "lunch") catData.mealBreakdown.lunch += (order.quantity || 1);
     else if (order.mealType === "snacks") catData.mealBreakdown.snacks += (order.quantity || 1);
 
-    if (category === "Special Orders (HR Approved)" || category === "Visitor Orders" || category === "Bulk Event Orders") {
-      const parsedNote = order.reason ? (order.reason.includes("|") ? order.reason.split("|")[0]?.trim() : order.reason) : "";
-      const parsedAuth = order.reason ? (order.reason.includes("|") ? order.reason.split("|")[1]?.trim() : order.reason) : "System Verified";
-      
-      const entryName = order.requesterName;
+    const empId = order.requesterId || `GUEST-${order.id || Math.random().toString().slice(2, 8)}`;
+    if (!catData.employees[empId]) {
       const entryDesig = order.department ? `${order.department} | ${order.requesterDesignation || 'Guest'}` : (order.requesterDesignation || (category === "Visitor Orders" ? "Visitor" : "Guest"));
-      const entryNote = (category === "Bulk Event Orders") ? (parsedNote || "Cost Total Beared by Company") : (parsedNote || (category === "Visitor Orders" ? "100% Company Borne" : "Cost Total Beared by Company"));
-
-      catData.entries.push({
-        date: order.date,
+      catData.employees[empId] = {
+        id: empId,
+        name: order.requesterName || "Unknown",
+        category: order.requesterCategory || (category === "Visitor Orders" ? "Visitor" : "Guest"),
         designation: entryDesig,
-        name: entryName,
-        meal: order.mealLabel,
-        qty: order.quantity,
-        price: order.price,
-        total: orig,
-        approvedBy: parsedAuth,
-        paidAt: (order.paidAt || order.createdAt) ? new Date(order.paidAt || order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : "N/A",
-        method: order.paymentMethod || "Co. Subsidy",
-        note: entryNote
-      });
-    } else {
-      const empId = order.requesterId;
-      if (!catData.employees[empId]) {
-        catData.employees[empId] = {
-          id: empId,
-          name: order.requesterName,
-          category: order.requesterCategory,
-          designation: order.requesterDesignation || "",
-          breakfast: 0, lunch: 0, snacks: 0,
-          totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0
-        };
-      }
-      const empData = catData.employees[empId];
-      if (order.mealType === "breakfast") empData.breakfast += order.quantity;
-      else if (order.mealType === "lunch") empData.lunch += order.quantity;
-      else if (order.mealType === "snacks") empData.snacks += order.quantity;
-
-      empData.totalActualCost = (empData.totalActualCost || 0) + orig;
-      empData.totalCompanyContribution = (empData.totalCompanyContribution || 0) + contrib;
-      empData.totalPayableAmount = (empData.totalPayableAmount || 0) + pay;
+        breakfast: 0, lunch: 0, snacks: 0,
+        totalActualCost: 0, totalCompanyContribution: 0, totalPayableAmount: 0,
+        totalOrders: 0,
+        offlineOrders: 0, offlineCost: 0,
+        offlineBreakdown: { bf: 0, ln: 0, sn: 0 },
+        onlineOrders: 0, onlineCost: 0,
+        onlineBreakdown: { bf: 0, ln: 0, sn: 0 },
+        orders: []
+      };
     }
+    const empData = catData.employees[empId];
+    if (order.mealType === "breakfast") empData.breakfast += (order.quantity || 1);
+    else if (order.mealType === "lunch") empData.lunch += (order.quantity || 1);
+    else if (order.mealType === "snacks") empData.snacks += (order.quantity || 1);
+
+    empData.totalActualCost += orig;
+    empData.totalCompanyContribution += contrib;
+    empData.totalPayableAmount += pay;
+    empData.totalOrders += (order.quantity || 1);
+
+    let shortMeal = "ln";
+    if (order.mealType === "breakfast") shortMeal = "bf";
+    if (order.mealType === "snacks") shortMeal = "sn";
+
+    if (order.source === "EXCEL") {
+      empData.offlineOrders += (order.quantity || 1);
+      empData.offlineCost += orig;
+      empData.offlineBreakdown[shortMeal] += (order.quantity || 1);
+    } else {
+      empData.onlineOrders += (order.quantity || 1);
+      empData.onlineCost += orig;
+      empData.onlineBreakdown[shortMeal] += (order.quantity || 1);
+    }
+
+    empData.orders.push({
+      date: order.date,
+      mealLabel: order.mealLabel,
+      quantity: order.quantity || 1,
+      source: order.source,
+      originalPrice: orig,
+      companyContribution: contrib,
+      payableAmount: pay,
+      tokenNumber: order.tokenNumber,
+      reason: order.reason,
+      id: order.id,
+      status: order.status
+    });
   });
 
   // Calculate Wastage Percentage

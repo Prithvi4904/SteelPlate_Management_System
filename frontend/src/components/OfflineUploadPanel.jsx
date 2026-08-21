@@ -28,9 +28,9 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
       showToast("Processing Excel upload...", "info");
       const response = await api.uploadOfflineOrders(formData);
       setResults(response.results);
-      
+
       const { success, skipped, errors } = response.results;
-      
+
       if (success > 0 && errors.length === 0 && skipped === 0) {
         showToast(`Success: ${success} meals processed perfectly!`, "success");
       } else if (success > 0 || skipped > 0) {
@@ -48,7 +48,8 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
   };
 
   const downloadTemplate = () => {
-    window.open(`${API_BASE_URL}/public/templates/Order_Template.xlsx`, "_blank");
+    showToast("Downloading Excel template...", "info");
+    window.open(`${API_BASE_URL}/public/templates/Offline_Recovery_Template.xlsx`, "_blank");
   };
 
   return (
@@ -59,11 +60,11 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
       </div>
 
       {status && (
-        <div style={{ 
-          background: '#fff5f5', 
-          border: '1px solid #feb2b2', 
-          padding: '16px', 
-          borderRadius: '8px', 
+        <div style={{
+          background: '#fff5f5',
+          border: '1px solid #feb2b2',
+          padding: '16px',
+          borderRadius: '8px',
           marginBottom: '20px',
           color: '#c53030',
           fontWeight: 'bold'
@@ -71,7 +72,7 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
           ⚠️ {status}
         </div>
       )}
-      
+
       <div style={{ display: 'flex', gap: '16px', marginBottom: '30px' }}>
         <div style={{ flex: 1, padding: '20px', background: 'var(--surface-alt)', borderRadius: '8px', border: '1px dashed var(--border)' }}>
           <h4>Step 1: Get Template</h4>
@@ -80,14 +81,14 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
           </p>
           <button onClick={downloadTemplate} className="ghost-button">Download Template (.xlsx)</button>
         </div>
-        
+
         <div style={{ flex: 1, padding: '20px', background: 'var(--surface-alt)', borderRadius: '8px', border: '1px dashed var(--border)' }}>
           <h4>Step 2: Upload Data</h4>
           <form onSubmit={handleUpload}>
-            <input 
-              type="file" 
-              accept=".xlsx, .xls" 
-              onChange={handleFileChange} 
+            <input
+              type="file"
+              accept=".xlsx, .xls"
+              onChange={handleFileChange}
               style={{ marginBottom: '12px', display: 'block' }}
             />
             <button type="submit" className="primary-button" disabled={!file}>Start Processing</button>
@@ -103,7 +104,7 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
             <li>Successfully Processed: <span style={{ color: 'green' }}>{results.success}</span></li>
             <li>Skipped (Already in DB): <span style={{ color: 'orange' }}>{results.skipped}</span></li>
           </ul>
-          
+
           {results.errors.length > 0 && (
             <div style={{ marginTop: '12px' }}>
               <p style={{ color: 'red', fontWeight: 'bold' }}>Warnings/Errors ({results.errors.length}):</p>
@@ -119,3 +120,6 @@ export function OfflineUploadPanel({ onUploadSuccess }) {
     </section>
   );
 }
+
+
+

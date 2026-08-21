@@ -7,12 +7,14 @@ import { ReviewPanel } from "../components/ReviewPanel";
 import { ServeScannerPanel } from "../components/ServeScannerPanel";
 import { CancellationPanel } from "../components/CancellationPanel";
 import { HrResponsesPanel } from "../components/HrResponsesPanel";
+import { RecurringOrdersPanel } from "../components/RecurringOrdersPanel";
 import { api } from "../config/api";
 
 const PAGES = [
   { key: "menu",   label: "Weekly Menu" },
   { key: "book",   label: "Place Order" },
   { key: "history",label: "History" },
+  { key: "recurring_history", label: "Recurring Orders" },
   { key: "ledger", label: "Ledger" },
   { key: "cancel", label: "Cancel Order" },
   { key: "scan",   label: "Scan QR" },
@@ -58,6 +60,9 @@ export function EmployeePortal({ user, orders, workingDates, dashboard, onRefres
         return <BookingPanel user={user} workingDates={workingDates} onOrdersCreated={async () => { await onRefresh(); await refreshSummary(); }} />;
       case "history":
         return <HistoryPanel title="Your order history" orders={summary.history} showExpense onRefresh={null} />;
+      case "recurring_history":
+        const recurringOrders = summary.history.filter(o => o.source === "monthly");
+        return <RecurringOrdersPanel title="Your recurring monthly orders" orders={recurringOrders} />;
       case "ledger":
         return (
           <LedgerPanel
@@ -72,7 +77,7 @@ export function EmployeePortal({ user, orders, workingDates, dashboard, onRefres
       case "cancel":
         return <CancellationPanel onCancelled={async () => { await onRefresh(); await refreshSummary(); }} />;
       case "scan":
-        return <ServeScannerPanel title="Scan meal QR" description="" onServed={onRefresh} />;
+        return <ServeScannerPanel title="Self-Serve Station" description="" onServed={onRefresh} requireLocationScan={true} />;
       case "review":
         return <ReviewPanel onReviewAdded={refreshSummary} />;
       case "responses":

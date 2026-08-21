@@ -74,13 +74,13 @@ router.post("/hr/payments/settle-bulk", requireAuth, requireRole("hr"), validate
 router.get("/hr/reports", requireAuth, requireRole("hr"), handleGenerateReport);
 router.get("/hr/export", requireAuth, requireRole("hr"), handleHrReportExport);
 router.get("/staff/orders", requireAuth, requireRole("staff"), handleStaffView);
-router.post("/staff/verify-token", requireAuth, requireRole("staff"), validateBody([
+router.post("/staff/verify-token", requireAuth, requireRole("staff", "employee", "hr", "visitor"), validateBody([
   { field: "tokenNumber", required: true }
 ]), handleVerifyToken);
-router.put("/staff/menu", requireAuth, requireRole("staff"), validateBody([
+router.put("/staff/menu", requireAuth, requireRole("staff", "hr"), validateBody([
   { field: "weeklyMenu", required: true }
 ]), handleUpdateMenu);
-router.put("/staff/meal-config", requireAuth, requireRole("staff"), validateBody([
+router.put("/staff/meal-config", requireAuth, requireRole("staff", "hr"), validateBody([
   { field: "mealConfig", required: true }
 ]), handleUpdateMealConfig);
 router.get("/reviews", requireAuth, handleReviews);

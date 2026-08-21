@@ -5,7 +5,7 @@ import {
   getStaffView,
   placeBulkOrder,
   placeMonthlyOrders,
-  placeOrder,    
+  placeOrder,
   verifyToken,
   cancelOrder,
   respondToReview,

@@ -3,6 +3,8 @@ import fs from "fs";
 import { Order } from "../models/Order.js";
 import { User } from "../models/User.js";
 import { sequelize } from "../config/database.js";
+import { Op } from "sequelize";
+import { getSystemSettings } from "../services/settingsService.js";
 import { MEAL_CONFIG, ROLES, COMPANY_CONTRIBUTION_RATES } from "../config/constants.js";
 
 export const uploadOfflineOrders = async (req, res) => {
@@ -95,7 +97,7 @@ export const uploadOfflineOrders = async (req, res) => {
         const orderDate = `${yyyy}-${mm}-${dd}`;
 
         const isGuest = !user || EmployeeID.toString().toUpperCase().includes("GUEST");
-        const requesterCategory = isGuest ? "Special Guest (Offline)" : (user.employeeCategory || user.role);
+        const requesterCategory = isGuest ? "All Company Beared Cost and Orders" : (user.employeeCategory || user.role);
 
         for (const meal of mealsToCreate) {
           const mealKey = meal.type;
@@ -149,7 +151,7 @@ export const uploadOfflineOrders = async (req, res) => {
             status: "confirmed",
             source: "EXCEL",
             billingMonth: orderDate.substring(0, 7),
-            reason: `${Reason || "Offline Recovery"} | Approved by: ${approvedBy}`,
+            reason: `${Reason || "Offline Recovery"} | Approved by: ${approvedBy} | Uploaded by: ${req.user?.name || "HR System"}`,
             paymentStatus: isGuest ? (payableAmount > 0 ? "pending" : "paid") : "pending_excel",
             pendingAmount: payableAmount,
             paidAmount: 0
@@ -205,7 +207,7 @@ export const addUser = async (req, res) => {
     // We check paranoid: false because even "removed" users occupy that ID space
     const existing = await User.findOne({
       where: {
-        [import("sequelize").Op.or]: [
+        [Op.or]: [
           { employeeId: targetId },
           { visitorId: targetId }
         ]

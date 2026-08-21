@@ -15,7 +15,7 @@ export async function getPendingEmployeePayments(requesterId) {
     where: {
       requesterId,
       userRole:      { [Op.in]: ["employee", "hr"] },
-      paymentStatus: "pending"
+      paymentStatus: { [Op.in]: ["pending", "pending_excel"] }
     },
     order: [["date", "DESC"], ["createdAt", "DESC"]],
     raw:   true
@@ -26,7 +26,7 @@ export async function getPendingEmployeePayments(requesterId) {
     if (!acc[monthKey]) {
       acc[monthKey] = { month: monthKey, amount: 0, orders: 0 };
     }
-    acc[monthKey].amount = (acc[monthKey].amount || 0) + parseFloat(order.totalAmount || 0);
+    acc[monthKey].amount = (acc[monthKey].amount || 0) + parseFloat(order.payableAmount || 0);
     acc[monthKey].orders += order.quantity;
     return acc;
   }, {});
@@ -39,7 +39,7 @@ export async function getPendingEmployeePayments(requesterId) {
     }));
 
   return {
-    totalDue: pendingOrders.reduce((sum, o) => (sum || 0) + parseFloat(o.totalAmount || 0), 0),
+    totalDue: pendingOrders.reduce((sum, o) => (sum || 0) + parseFloat(o.payableAmount || 0), 0),
     months
   };
 }
@@ -56,7 +56,7 @@ export async function settleEmployeePayments({ requesterId, months, actorId }) {
     where: {
       requesterId,
       userRole:      { [Op.in]: ["employee", "hr"] },
-      paymentStatus: "pending",
+      paymentStatus: { [Op.in]: ["pending", "pending_excel"] },
       billingMonth:  { [Op.in]: selectedMonths }
     }
   });
@@ -72,9 +72,9 @@ export async function settleEmployeePayments({ requesterId, months, actorId }) {
     order.paymentStatus    = "paid";
     order.paymentMethod    = "monthly_settlement";
     order.paymentReference = paymentReference;
-    order.paymentQrText    = buildMonthlyPaymentQrText(requesterId, order.totalAmount, order.billingMonth);
+    order.paymentQrText    = buildMonthlyPaymentQrText(requesterId, order.payableAmount, order.billingMonth);
     order.paidAt           = paidAt;
-    order.paidAmount       = order.payableAmount || order.totalAmount;
+    order.paidAmount       = order.payableAmount;
     order.pendingAmount    = 0;
   });
 
@@ -83,7 +83,7 @@ export async function settleEmployeePayments({ requesterId, months, actorId }) {
   return {
     paymentReference,
     paidAt,
-    totalPaid: orders.reduce((sum, o) => (sum || 0) + parseFloat(o.totalAmount || 0), 0),
+    totalPaid: orders.reduce((sum, o) => (sum || 0) + parseFloat(o.payableAmount || 0), 0),
     months:    selectedMonths,
     createdBy: actorId
   };

@@ -190,7 +190,20 @@ export async function placeMonthlyOrders({ user, mealType, startDate, endDate })
     throw new AppError("No working days found in the selected range.", 422);
   }
 
-  return Promise.all(dates.map((date) => createOrder({ date, mealType, quantity: 1, user, source: "monthly" })));
+  // Check each date to see if the deadline has passed, and only process valid ones
+  const validDates = [];
+  for (const date of dates) {
+    const statusCheck = await getBookingStatus({ mealType, date, quantity: 1, isBulk: false });
+    if (statusCheck.allowed) {
+      validDates.push(date);
+    }
+  }
+
+  if (!validDates.length) {
+    throw new AppError("All selected dates are past the ordering deadline.", 422);
+  }
+
+  return Promise.all(validDates.map((date) => createOrder({ date, mealType, quantity: 1, user, source: "monthly" })));
 }
 
 export async function placeBulkOrder({ user, date, mealType, quantity, note }) {
@@ -489,10 +502,19 @@ export async function getPendingPaymentsSummary(month) {
   const pendingOrders = await Order.findAll({
     where: {
       billingMonth: month,
-      paymentStatus: "pending",
+      paymentStatus: { [Op.in]: ["pending", "pending_excel"] },
       status: { [Op.ne]: "cancelled" }
     },
     raw: true
+  });
+
+  const settledCount = await Order.count({
+    where: {
+      billingMonth: month,
+      paymentStatus: "paid",
+      payableAmount: { [Op.gt]: 0 },
+      status: { [Op.ne]: "cancelled" }
+    }
   });
 
   const summary = {};
@@ -513,7 +535,12 @@ export async function getPendingPaymentsSummary(month) {
     summary[key].orderCount += 1;
   });
 
-  return Object.values(summary).sort((a, b) => b.totalPending - a.totalPending);
+  const resultData = Object.values(summary).sort((a, b) => b.totalPending - a.totalPending);
+  return {
+    pending: resultData,
+    hasSettled: settledCount > 0,
+    settledCount
+  };
 }
 
 export async function bulkSettlePayments({ month, requesterIds }) {
@@ -534,7 +561,7 @@ export async function bulkSettlePayments({ month, requesterIds }) {
     {
       where: {
         billingMonth: month,
-        paymentStatus: "pending",
+        paymentStatus: { [Op.in]: ["pending", "pending_excel"] },
         status: { [Op.ne]: "cancelled" },
         requesterId: { [Op.in]: requesterIds }
       }

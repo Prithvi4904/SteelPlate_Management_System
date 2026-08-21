@@ -3,6 +3,7 @@ import { EMPLOYEE_CATEGORIES, ROLES } from "../config/constants.js";
 import { weeklyMenu } from "./menuData.js";
 
 export const seedUsers = async () => [
+
   { employeeId: "TSC1001", name: "Aarav Mehta", department: "Operations", phone: "9876543210", role: ROLES.employee, employeeCategory: EMPLOYEE_CATEGORIES.officer, designation: "Senior Officer" },
   { employeeId: "TSC1002", name: "Neha Sharma", department: "Finance", phone: "9876501234", role: ROLES.employee, employeeCategory: EMPLOYEE_CATEGORIES.nonOfficer, designation: "Accountant" },
   { employeeId: "TSC1003", name: "Rahul Verma", department: "HR", phone: "9811100011", role: ROLES.hr, employeeCategory: EMPLOYEE_CATEGORIES.officer, designation: "HR Manager" },
@@ -37,7 +38,7 @@ export const seedOrders = [
     department: "Operations",
     quantity: 1,
     originalPrice: 95,
-    companyContribution: 42.75, // 45% of 95
+    companyContribution: 42.75,  // 45% of 95
     payableAmount: 52.25,
     price: 95,
     totalAmount: 95,

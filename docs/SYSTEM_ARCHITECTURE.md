@@ -54,7 +54,7 @@ graph TD
 
 ### 1. Client Layer (React)
 *   **Role-Based Access**: The frontend dynamically renders interfaces based on the JWT role (HR, Employee, Staff, Visitor).
-*   **State Management**: Uses React Hooks to manage real-time UI updates (e.g., toast notifications and booking calculations).
+*   **State Management**: Uses React Hooks to manage real-time UI updates (e.g., toast notifications and booking calculations). 
 
 ### 2. Application Layer (Express.js)
 *   **Middleware**: A security layer that verifies the JWT token before allowing any request to reach the database.

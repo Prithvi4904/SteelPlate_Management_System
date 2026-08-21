@@ -5,7 +5,7 @@ export function RoleLoginPage({ role, onAuth }) {
   const config = {
     employee: {
       title: "Employee Login",
-      description: "Enter your employee ID, department, and phone number. HR staff access this page too."
+      description: "Select your department and enter your Employee ID. HR staff access this page too."
     },
     visitor: {
       title: "Visitor Login",

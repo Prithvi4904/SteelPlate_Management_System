@@ -59,7 +59,7 @@ function buildHtmlReport(report) {
               <th>Meal</th>
               <th class="num">Qty</th>
               <th class="num">Unit Price</th>
-              <th>Total</th>
+              <th class="num">Total</th>
               <th>Approved By</th>
               <th>Time</th>
               <th>Method</th>
@@ -75,27 +75,31 @@ function buildHtmlReport(report) {
           <td class="mono">${emp.id}</td>
           <td>${emp.name}</td>
           <td>${emp.category || "Employee"}</td>
-          <td class="num">${emp.breakfast || 0}</td>
-          <td class="num">${emp.lunch || 0}</td>
-          <td class="num">${emp.snacks || 0}</td>
+          <td class="num" style="white-space: nowrap;">${emp.offlineOrders || 0} <br/><small style="color: var(--text-muted); font-weight: normal; font-size: 9px;">(BF:${emp.offlineBreakdown?.bf || 0} LN:${emp.offlineBreakdown?.ln || 0} SN:${emp.offlineBreakdown?.sn || 0})</small></td>
+          <td class="num">${rs(emp.offlineCost || 0)}</td>
+          <td class="num" style="white-space: nowrap;">${emp.onlineOrders || 0} <br/><small style="color: var(--text-muted); font-weight: normal; font-size: 9px;">(BF:${emp.onlineBreakdown?.bf || 0} LN:${emp.onlineBreakdown?.ln || 0} SN:${emp.onlineBreakdown?.sn || 0})</small></td>
+          <td class="num">${rs(emp.onlineCost || 0)}</td>
+          <td class="num" style="font-weight: bold;">${emp.totalOrders || 0}</td>
+          <td class="num">${rs(emp.totalActualCost)}</td>
           <td class="num">${rs(emp.totalCompanyContribution)}</td>
-          <td class="num">${rs(emp.totalPayableAmount)}</td>
-          <td class="num total-col">${rs(emp.totalActualCost)}</td>
+          <td class="num" style="color: var(--primary); font-weight: bold;">${rs(emp.totalPayableAmount)}</td>
         </tr>`).join("");
 
       mainContent = empRows ? `
         <table class="data-table">
           <thead>
             <tr>
-              <th width="10%">Emp ID</th>
-              <th width="20%">Name</th>
-              <th width="15%">Role/Cat</th>
-              <th class="num">BF</th>
-              <th class="num">LN</th>
-               <th class="num">SN</th>
+              <th width="8%">Emp ID</th>
+              <th width="12%">Name</th>
+              <th width="10%">Role/Cat</th>
+              <th class="num">Off. Meals</th>
+              <th class="num">Off. Cost</th>
+              <th class="num">On. Meals</th>
+              <th class="num">On. Cost</th>
+              <th class="num">Total Meals</th>
+              <th class="num">Gross Cost</th>
               <th class="num">Co. Subsidy</th>
               <th class="num">Payable</th>
-              <th class="num">Total</th>
             </tr>
           </thead>
           <tbody>${empRows}</tbody>
@@ -109,10 +113,18 @@ function buildHtmlReport(report) {
         <div class="section-stat">Subtotal: ${cat.totalOrders || 0} Units | ${rs(cat.financials.totalActualCost)}</div>
       </div>
 
-      <div class="sub-financial-grid">
+      <div class="sub-financial-grid" style="grid-template-columns: repeat(6, 1fr);">
          <div class="sub-fin-card">
             <span class="sub-fin-label">Category Expenditure</span>
             <span class="sub-fin-val">${rs(cat.financials.totalActualCost)}</span>
+         </div>
+         <div class="sub-fin-card">
+            <span class="sub-fin-label">Offline Cost</span>
+            <span class="sub-fin-val" style="color: var(--secondary);">${rs(cat.financials.offlineCost)}</span>
+         </div>
+         <div class="sub-fin-card">
+            <span class="sub-fin-label">Online Cost</span>
+            <span class="sub-fin-val" style="color: var(--primary);">${rs(cat.financials.onlineCost)}</span>
          </div>
          <div class="sub-fin-card">
             <span class="sub-fin-label">Company Contribution</span>
@@ -143,7 +155,7 @@ function buildHtmlReport(report) {
         <td>${cat.label}</td>
         <td class="num">${cat.totalOrders || 0}${breakdownText}</td>
         <td class="num">${rs(cat.financials.totalActualCost)}</td>
-         <td class="num">${rs(cat.financials.totalCompanyContribution)}</td>
+        <td class="num">${rs(cat.financials.totalCompanyContribution)}</td>
         <td class="num">${rs(cat.financials.totalPayableAmount)}</td>
         <td class="num font-bold">${coSharePct}</td>
       </tr>`;
@@ -368,7 +380,7 @@ function buildHtmlReport(report) {
     <thead>
       <tr>
         <th>Expense Category</th>
-         <th class="num">Units</th>
+        <th class="num">Units</th>
         <th class="num">Gross Cost</th>
         <th class="num">Co. Subsidy</th>
         <th class="num">Emp. Payable</th>
@@ -380,7 +392,7 @@ function buildHtmlReport(report) {
       <tr style="background: var(--primary); color: white; font-weight: 800;">
         <td>GRAND TOTAL</td>
         <td class="num">${totalMeals}</td>
-         <td class="num">${rs(grandTotal)}</td>
+        <td class="num">${rs(grandTotal)}</td>
         <td class="num">${rs(totalSubsidy)}</td>
         <td class="num">${rs(totalPayable)}</td>
         <td class="num">${pct(totalSubsidy, grandTotal)}</td>

@@ -199,6 +199,7 @@ export async function getHrSummary(month) {
     acc[key].byMonth[monthKey].orders += order.quantity;
     acc[key].byMonth[monthKey].paidAmount = (acc[key].byMonth[monthKey].paidAmount || 0) + parseFloat(order.paidAmount || 0);
     acc[key].byMonth[monthKey].pendingAmount = (acc[key].byMonth[monthKey].pendingAmount || 0) + parseFloat(order.pendingAmount || 0);
+    
     return acc;
   }, {});
 
@@ -232,6 +233,7 @@ export async function getHrSummary(month) {
     acc[key].byMonth[monthKey].orders += order.quantity;
     acc[key].byMonth[monthKey].paidAmount = (acc[key].byMonth[monthKey].paidAmount || 0) + parseFloat(order.paidAmount || 0);
     acc[key].byMonth[monthKey].pendingAmount = (acc[key].byMonth[monthKey].pendingAmount || 0) + parseFloat(order.pendingAmount || 0);
+    
     return acc;
   }, {});
 

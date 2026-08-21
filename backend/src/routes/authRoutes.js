@@ -7,8 +7,7 @@ const router = Router();
 
 router.post("/employee/register", validateBody([
   { field: "employeeId", required: true },
-  { field: "department", required: true },
-  { field: "phone", required: true, pattern: /^\d{10}$/, message: "Phone number must be 10 digits." }
+  { field: "department", required: true }
 ]), handleEmployeeRegister);
 router.post("/visitor/register", validateBody([
   { field: "visitorId", required: true },

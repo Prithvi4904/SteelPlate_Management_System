@@ -11,6 +11,8 @@ export function BulkPaymentSettlement() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [activeTab, setActiveTab] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
+  const [hasSettled, setHasSettled] = useState(false);
+  const [settledCount, setSettledCount] = useState(0);
 
   const categories = useMemo(() => {
     const cats = ["All", ...new Set(data.map(item => item.category))];
@@ -21,13 +23,17 @@ export function BulkPaymentSettlement() {
     if (!month) {
       setData([]);
       setSelectedIds([]);
+      setHasSettled(false);
+      setSettledCount(0);
       return;
     }
     setLoading(true);
     try {
       const res = await api.getPendingPaymentsSummary(month);
-      setData(res);
-      setSelectedIds(res.map(item => item.requesterId)); // Select all by default
+      setData(res.pending || []);
+      setHasSettled(res.hasSettled || false);
+      setSettledCount(res.settledCount || 0);
+      setSelectedIds((res.pending || []).map(item => item.requesterId)); // Select all by default
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -144,6 +150,13 @@ export function BulkPaymentSettlement() {
         </article>
       </div>
 
+      {hasSettled && data.length > 0 && (
+        <div style={{ background: 'rgba(56, 161, 232, 0.1)', border: '1px solid rgba(56, 161, 232, 0.3)', padding: '12px 16px', borderRadius: '8px', color: 'var(--brand)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ fontSize: '1.2rem' }}>ℹ️</span>
+          <span><strong>Partial Settlement Detected:</strong> {settledCount} orders for this month have already been marked as PAID. Showing only the remaining employees with dues.</span>
+        </div>
+      )}
+
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border)', paddingBottom: '2px', flexWrap: 'wrap', gap: '10px' }}>
         <div className="tabs" style={{ display: 'flex', gap: '10px', overflowX: 'auto' }}>
           {categories.map(cat => (
@@ -212,7 +225,20 @@ export function BulkPaymentSettlement() {
             ) : !month ? (
               <tr><td colSpan="6" style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>Please select an Audit Month to view pending payments.</td></tr>
             ) : filteredData.length === 0 ? (
-              <tr><td colSpan="6" style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>No pending payments found for {month} in this category.</td></tr>
+              <tr>
+                <td colSpan="6" style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
+                  {hasSettled ? (
+                    <div>
+                      <div style={{ fontSize: '1.2rem', color: 'var(--brand)', marginBottom: '8px', fontWeight: 'bold' }}>
+                        ✓ All Payments Settled
+                      </div>
+                      <div>{settledCount} orders have already been paid and settled for {month}.</div>
+                    </div>
+                  ) : (
+                    `No pending payments found for ${month} in this category.`
+                  )}
+                </td>
+              </tr>
             ) : (
               filteredData.map(item => {
                 const isSelected = selectedIds.includes(item.requesterId);

@@ -4,7 +4,7 @@ import { api, setAuthToken } from "../config/api";
 import { saveSession } from "../utils/storage";
 
 const initialForms = {
-  employee: { employeeId: "", department: "", phone: "" },
+  employee: { employeeId: "", department: "" },
   visitor: { visitorId: "", phone: "" },
   staff: { username: "", password: "" }
 };
@@ -59,32 +59,30 @@ export function LoginPanel({ activeRole, onAuth, title, description, showBackLin
           {activeRole === "employee" && (
             <>
               <label className="lp-label">
+                Department
+                <select
+                  className="lp-input"
+                  value={forms.employee.department}
+                  onChange={(e) => updateForm("department", e.target.value)}
+                  required
+                >
+                  <option value="" disabled>Select Department</option>
+                  <option value="Operations">Operations</option>
+                  <option value="Finance">Finance</option>
+                  <option value="HR">HR</option>
+                  <option value="Maintenance">Maintenance</option>
+                  <option value="Management">Management</option>
+                  <option value="IT">IT</option>
+                  <option value="Production">Production</option>
+                </select>
+              </label>
+              <label className="lp-label">
                 Employee ID
                 <input
                   className="lp-input"
                   value={forms.employee.employeeId}
                   onChange={(e) => updateForm("employeeId", e.target.value)}
                   placeholder="Enter Employee ID"
-                  required
-                />
-              </label>
-              <label className="lp-label">
-                Department
-                <input
-                  className="lp-input"
-                  value={forms.employee.department}
-                  onChange={(e) => updateForm("department", e.target.value)}
-                  placeholder="Enter Department"
-                  required
-                />
-              </label>
-              <label className="lp-label">
-                Phone
-                <input
-                  className="lp-input"
-                  value={forms.employee.phone}
-                  onChange={(e) => updateForm("phone", e.target.value)}
-                  placeholder="Enter Phone Number"
                   required
                 />
               </label>
