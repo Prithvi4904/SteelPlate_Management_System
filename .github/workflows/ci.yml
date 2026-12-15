@@ -34,6 +34,12 @@ jobs:
 
       # ---------- BACKEND ----------
 
+           # ---------- BACKEND ----------
+
       - name: Install Backend Dependencies
         working-directory: backend
         run: npm install
+
+      - name: Validate Backend Syntax
+        working-directory: backend
+        run: node --check src/server.js
